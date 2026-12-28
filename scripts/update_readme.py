@@ -16,14 +16,15 @@ START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
 def table() -> str:
     r = pd.read_csv("tabs/primary_results.csv")
     lines = [
-        "| Pre-specified test | Effect, % [95% CI] | p, calendar shift (Holm) | MDE, % |",
-        "|---|---|---|---|",
+        "| Pre-specified test | Effect, % [95% CI] | p, calendar shift (Holm) | "
+        "p, Driscoll–Kraay (Holm) | MDE, % |",
+        "|---|---|---|---|---|",
     ]
     for _, x in r.iterrows():
         lines.append(
             f"| {x['hypothesis']}: {x['label']} | {x['pct']:+.1f} [{x['pct_lo']:+.1f}, "
             f"{x['pct_hi']:+.1f}] | {x['p_shift']:.3f} ({x['p_holm']:.3f}) | "
-            f"{x['mde_pct']:.1f} |"
+            f"{x['p_dk']:.3f} ({x['p_dk_holm']:.3f}) | {x['mde_pct']:.1f} |"
         )
     return "\n".join(lines)
 

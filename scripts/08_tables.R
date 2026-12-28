@@ -101,7 +101,7 @@ nw <- s$net_week
 # The paper names which robustness checks leave the muhurat interval clear of zero; stop if a
 # rebuild changes that, so the prose cannot go stale silently.
 p2_clear <- with(filter(s$robust, hypothesis == "P2"), sort(variant[lo > 0]))
-stopifnot(identical(p2_clear, sort(c("2010--2020 only", "Unexplained shut-downs kept"))))
+stopifnot(identical(p2_clear, "2010--2020 only"))
 
 write_numbers(c(
   DhanterasPct = g(s$named, "dhanteras"), DhanterasLo = g(s$named, "dhanteras", "lo"),
@@ -110,8 +110,7 @@ write_numbers(c(
   GudiHi = g(s$named, "gudi_padwa", "hi"),
   AksPct = g(s$named, "akshaya_tritiya"), AksLo = g(s$named, "akshaya_tritiya", "lo"),
   AksHi = g(s$named, "akshaya_tritiya", "hi"),
-  # Sum of the seven daily log effects: roughly the net change in the week's registrations,
-  # in units of one day's volume.
+  # Weekly registration totals are absorbed by the registrar-week effects.
   NetWeekSum = sprintf("%.2f", nw$b), NetWeekSe = sprintf("%.2f", nw$se),
   NavratriPct = sprintf("%.1f", s$navratri$pct), NavratriLo = sprintf("%.1f", s$navratri$lo),
   NavratriHi = sprintf("%.1f", s$navratri$hi),
@@ -126,9 +125,9 @@ write_numbers(c(
     rep(s$robust$hypothesis == "P3", 2)])))),
   RobTenLo = sprintf("%.1f", s$robust$lo[s$robust$variant == "2010--2020 only" &
                                              s$robust$hypothesis == "P2"]),
-  RobKeptLo = sprintf("%.2f", s$robust$lo[s$robust$variant == "Unexplained shut-downs kept" &
+  RobKeptPTwo = sprintf("%.1f", s$robust$pct[s$robust$variant == "Unexplained shut-downs kept" &
                                               s$robust$hypothesis == "P2"]),
-  RobPTwoInclZero = sum(with(filter(s$robust, hypothesis == "P2"), lo < 0 & hi > 0)),
+  RobPTwoInclZero = sum(with(filter(s$robust, hypothesis == "P2"), lo <= 0 & hi >= 0)),
   RobN = n_distinct(s$robust$variant),
   NDhanterasDates = x$exposure$dates[x$exposure$day == "Dhanteras"],
   NGudiDates = x$exposure$dates[x$exposure$day == "Gudi Padwa"],

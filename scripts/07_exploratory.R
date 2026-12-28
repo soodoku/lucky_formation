@@ -1,7 +1,7 @@
 # 07_exploratory.R
 # NOT pre-specified. Written after seeing that P2 is driven by Dhanteras and Gudi Padwa, to
 # test the two calendar explanations that compete with belief:
-#   - Dhanteras is two business days before the Diwali closure: a pre-holiday rush?
+#   - Dhanteras is two calendar days before the Diwali closure: a pre-holiday rush?
 #   - Gudi Padwa often falls in the last days of the fiscal year: a year-end rush?
 
 source("scripts/00_setup.R")
@@ -16,7 +16,6 @@ panel <- panel %>%
   arrange(roc, date) %>%
   group_by(roc) %>%
   mutate(
-    run_id = cumsum(closed),
     next_closed_idx = rev(cummin(rev(if_else(closed, row_number(), .Machine$integer.max)))),
     days_to_closure = next_closed_idx - row_number(),
     closure_ahead_1 = days_to_closure == 1,
@@ -32,6 +31,8 @@ panel <- panel %>%
 
 d <- primary_sample(panel) %>%
   mutate(fy_k = if_else(bdays_to_fy_end <= 9, paste0("fy", bdays_to_fy_end), "none"))
+
+stopifnot(identical(d$before_closure, d$closure_ahead_1))
 
 fit <- function(rhs) {
   fepois(as.formula(paste("n_dom ~", rhs, "+", CONTROLS, "| roc^week + roc^weekday")),
@@ -50,7 +51,7 @@ out <- imap_dfr(models, function(m, nm) {
   ct <- coeftable(m)
   tibble(model = nm, term = rownames(ct), b = ct[, 1], se = ct[, 2]) %>%
     filter(term %in% c("gudi_padwa", "akshaya_tritiya", "dhanteras",
-                       "closure_aheadTRUE", "closure_ahead_2TRUE", "closure_ahead_3TRUE")) %>%
+                       "closure_ahead_2TRUE", "closure_ahead_3TRUE")) %>%
     mutate(pct = 100 * (exp(b) - 1), lo = 100 * (exp(b - 1.96 * se) - 1),
            hi = 100 * (exp(b + 1.96 * se) - 1))
 })

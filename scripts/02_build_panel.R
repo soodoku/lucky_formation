@@ -7,6 +7,13 @@ companies <- read_parquet(file.path(PATH_DATA, "companies_clean.parquet"))
 panchang <- read_csv(CONFIG$panchang_path, show_col_types = FALSE)
 holidays <- read_csv(file.path(PATH_DATA, "holidays_official.csv"), show_col_types = FALSE)
 
+domestic <- companies %>%
+  filter(date >= OFFICIAL_CALENDAR_START, population == "domestic_private")
+n_missing_roc <- sum(is.na(domestic$roc))
+n_sunday <- sum(!is.na(domestic$roc) & wday(domestic$date, week_start = 1) == 7)
+n_unknown <- with(domestic, sum(!is.na(roc) & wday(date, week_start = 1) != 7 &
+                                  is.na(sub_category)))
+
 n_no_roc <- sum(is.na(companies$roc))
 message("Companies without a registrar, dropped: ", n_no_roc)
 companies <- filter(companies, !is.na(roc))
@@ -122,16 +129,6 @@ panel <- panel %>%
   left_join(select(disrupted, week, disrupted_week), by = "week") %>%
   mutate(disrupted_week = replace_na(disrupted_week, FALSE))
 
-# Backlog: a closure pushes approvals onto the neighboring open days.
-panel <- panel %>%
-  arrange(roc, date) %>%
-  group_by(roc) %>%
-  mutate(
-    after_closure = lag(closed, default = FALSE) & !closed,
-    before_closure = lead(closed, default = FALSE) & !closed
-  ) %>%
-  ungroup()
-
 # --- Panchang and calendar -------------------------------------------------------
 panel <- panel %>%
   left_join(panchang %>% mutate(date = as.Date(date)) %>% select(-weekday), by = "date") %>%
@@ -143,7 +140,9 @@ panel <- panel %>%
     month_end = days_in_month(date) - day(date) < 3,
     quarter_end = month %in% c(3, 6, 9, 12) & month_end
   )
-stopifnot(!anyNA(panel$tithi_num), !anyNA(panel$weekday))
+stopifnot(!anyNA(panel$tithi_num), !anyNA(panel$weekday),
+          !anyDuplicated(panel[c("roc", "date")]),
+          sum(panel$n_dom) == nrow(domestic) - n_missing_roc - n_sunday)
 
 write_parquet(panel, file.path(PATH_DATA, "roc_panel.parquet"))
 message("Saved roc_panel.parquet: ", nrow(panel), " ROC-days, ",
@@ -170,6 +169,12 @@ type_n <- function(x) fmt_int(sum(types$n[types$closure_type == x]))
 write_numbers(c(
   NCompanies = fmt_int(nrow(companies) + n_no_roc),
   NNoRoc = fmt_int(n_no_roc),
+  NDomesticWindow = fmt_int(nrow(domestic)),
+  NDomesticMissingRoc = fmt_int(n_missing_roc),
+  NDomesticSunday = fmt_int(n_sunday),
+  NDomesticSaturday = fmt_int(sum(panel$n_dom[panel$weekday == 6])),
+  NDomesticUnknown = fmt_int(n_unknown),
+  NDomesticEligible = fmt_int(with(panel, sum(n_dom[weekday <= 5 & !closed & !disrupted_week]))),
   NRocs = n_distinct(panel$roc),
   NBusinessDays = fmt_int(n_distinct(panel$date[panel$weekday <= 5])),
   NDisruptedWeeks = sum(disrupted$disrupted_week),

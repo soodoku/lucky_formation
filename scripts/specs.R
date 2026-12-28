@@ -1,6 +1,6 @@
 # specs.R
 # The three pre-specified primary models (ms/pap.md), and the calendar shift used for their
-# null distributions. Sourced by 03_null_distributions.R and 04_primary.R so that power
+# null distributions. Sourced by 03_null_distributions.R and 05_primary.R so that power
 # calculations and estimates come from identical code.
 
 PANCHANG_COLS <- c(
@@ -14,18 +14,25 @@ SYNODIC <- 29.530589
 
 # Registrar-days the primaries are estimated on: weekdays when the registrar was open, outside
 # weeks of system-wide disruption.
-primary_sample <- function(panel) {
+# A Saturday row separates Friday from Monday only in the six-day sensitivity check.
+primary_sample <- function(panel, include_saturdays = FALSE) {
   panel %>%
-    filter(weekday <= 5, !closed, !disrupted_week) %>%
+    filter(weekday <= 5 | include_saturdays) %>%
+    arrange(roc, date) %>%
+    group_by(roc) %>%
+    mutate(
+      after_closure = lag(closed, default = FALSE),
+      before_closure = lead(closed, default = FALSE)
+    ) %>%
+    ungroup() %>%
+    filter(!closed, !disrupted_week) %>%
     mutate(
       muhurat_day = pmax(gudi_padwa, akshaya_tritiya, vijayadashami, dhanteras),
       t = as.integer(date - SAMPLE_START)
     )
 }
 
-# Give every date the panchang of date + k. The calendar keeps its own serial structure
-# but loses its alignment with the registry, so estimates under a shift are draws from the
-# no-effect distribution with the real data's dependence.
+# Give every date the panchang of date + k. Only whole weeks preserve weekday alignment.
 shift_panchang <- function(panel, panchang, k) {
   shifted <- panchang %>%
     mutate(date = as.Date(date) - k, tithi_index = tithi_ausp - tithi_inausp) %>%
