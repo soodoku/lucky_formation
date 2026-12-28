@@ -16,7 +16,9 @@ results <- map_dfr(names(PRIMARY), function(h) {
   m <- spec$fit(d, vcov = VCOV_DK)
   b <- unname(coef(m)[spec$term])
   se <- unname(se(m)[spec$term])
-  draws <- null$estimate[null$hypothesis == h]
+  grid <- filter(null, hypothesis == h)
+  stopifnot(identical(sort(grid$shift), valid_shifts()), all(is.finite(grid$estimate)))
+  draws <- grid$estimate
   extreme <- if (spec$direction > 0) draws >= b else draws <= b
   tibble(
     hypothesis = h,
@@ -27,11 +29,14 @@ results <- map_dfr(names(PRIMARY), function(h) {
     pct_lo = 100 * (exp(b - 1.96 * se) - 1),
     pct_hi = 100 * (exp(b + 1.96 * se) - 1),
     p_shift = (1 + sum(extreme)) / (1 + length(draws)),
+    p_week = (1 + sum(extreme[grid$shift %% 7 == 0])) / (1 + sum(grid$shift %% 7 == 0)),
     p_dk = pnorm(spec$direction * b / se, lower.tail = FALSE),
     n_obs = nobs(m)
   )
 }) %>%
-  mutate(p_holm = p.adjust(p_shift, method = "holm")) %>%
+  mutate(p_holm = p.adjust(p_shift, method = "holm"),
+         p_dk_holm = p.adjust(p_dk, method = "holm"),
+         p_week_holm = p.adjust(p_week, method = "holm")) %>%
   left_join(select(mde, hypothesis, mde_pct), by = "hypothesis")
 
 print(results, width = Inf)
@@ -40,15 +45,15 @@ write_csv(results, file.path(PATH_TABS, "primary_results.csv"))
 # --- Table --------------------------------------------------------------------------
 fmt_p <- function(p) if_else(p < 0.001, "<0.001", sprintf("%.3f", p))
 rows <- with(results, sprintf(
-  "%s & %s & %+.2f [%+.2f, %+.2f] & %s & %s & %s & %.1f & %s \\\\",
+  "%s & %s & %+.2f [%+.2f, %+.2f] & %s & %s & %s & %s & %.1f & %s \\\\",
   hypothesis, label, pct, pct_lo, pct_hi, fmt_p(p_shift), fmt_p(p_holm), fmt_p(p_dk),
-  mde_pct, fmt_int(n_obs)
+  fmt_p(p_dk_holm), mde_pct, fmt_int(n_obs)
 ))
 tab <- c(
-  "\\begin{tabular}{llcccccr}", "\\toprule",
-  paste(" & & Effect, \\% & \\multicolumn{2}{c}{$p$, calendar shift} & $p$, DK & MDE, \\%",
-        "& Registrar-days \\\\"),
-  " & & [95\\% CI] & raw & Holm & & & \\\\", "\\midrule",
+  "\\begin{tabular}{@{}llccccccr@{}}", "\\toprule",
+  paste(" & & Effect, \\% & \\multicolumn{2}{c}{$p$, shift}",
+        "& \\multicolumn{2}{c}{$p$, DK} & MDE & Registrar-\\\\"),
+  " & & [95\\% CI] & raw & Holm & raw & Holm & \\% & days \\\\", "\\midrule",
   rows, "\\bottomrule", "\\end{tabular}"
 )
 save_tex_table(tab, "tab_primary.tex")
@@ -73,6 +78,9 @@ write_numbers(c(
   POneLoAbs = sprintf("%.0f", abs(results$pct_lo[1])),
   PTwoPct = num("P2", "pct"), PTwoLo = num("P2", "pct_lo"), PTwoHi = num("P2", "pct_hi"),
   PTwoP = fmt_p(results$p_shift[2]), PTwoHolm = fmt_p(results$p_holm[2]),
+  PTwoDK = fmt_p(results$p_dk[2]), PTwoDKHolm = fmt_p(results$p_dk_holm[2]),
+  NWeekShifts = sum(valid_shifts() %% 7 == 0),
+  PTwoWeek = fmt_p(results$p_week[2]), PTwoWeekHolm = fmt_p(results$p_week_holm[2]),
   PThreePct = num("P3", "pct", "%.2f"), PThreeLo = num("P3", "pct_lo", "%.2f"),
   PThreeHi = num("P3", "pct_hi", "%.2f"),
   PThreeP = fmt_p(results$p_shift[3]), PThreeHolm = fmt_p(results$p_holm[3]),

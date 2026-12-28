@@ -2,7 +2,7 @@
 R := Rscript
 PY := uv run python
 
-.PHONY: all data analysis paper sources validate lint clean
+.PHONY: all data analysis check paper sources validate lint clean
 
 all: data analysis paper
 
@@ -21,6 +21,9 @@ analysis:
 	$(R) scripts/06_secondary.R
 	$(R) scripts/07_exploratory.R
 	$(R) scripts/08_tables.R
+
+check:
+	$(R) scripts/check_results.R
 
 paper:
 	$(PY) scripts/update_readme.py

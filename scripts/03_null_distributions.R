@@ -30,8 +30,11 @@ mde <- null %>%
     n_shifts = n(),
     null_mean = mean(estimate),
     null_sd = sd(estimate),
-    mde_log = (qnorm(0.95) + qnorm(0.80)) * null_sd,
-    mde_pct = 100 * (exp(mde_log) - 1)
+    mde_log = (qnorm(0.95) + qnorm(0.80)) * null_sd
+  ) %>%
+  mutate(
+    # P1 predicts a decline, so its detectable magnitude is 1 - exp(-mde_log).
+    mde_pct = 100 * abs(expm1(map_dbl(PRIMARY[hypothesis], "direction") * mde_log))
   )
 print(mde)
 write_csv(mde, file.path(PATH_TABS, "mde.csv"))

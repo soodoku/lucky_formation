@@ -49,14 +49,11 @@ named <- tidy(m_days, c("gudi_padwa", "akshaya_tritiya", "vijayadashami", "dhant
 # Event time relative to the nearest muhurat day, built on the full calendar so that
 # neighbors of a day dropped as closed are still marked. Vijayadashami is left out: it is
 # always a closure, so its neighbors would measure holiday catch-up, not shifting.
-cal <- panel %>%
-  distinct(date) %>%
-  left_join(distinct(panel, date, gudi_padwa, akshaya_tritiya, vijayadashami, dhanteras),
-            by = "date") %>%
-  arrange(date) %>%
-  mutate(any_md = pmax(gudi_padwa, akshaya_tritiya, dhanteras) == 1)
-md_dates <- cal$date[cal$any_md]
-event <- tibble(date = cal$date) %>%
+md_dates <- read_csv(CONFIG$panchang_path, show_col_types = FALSE) %>%
+  filter(gudi_padwa == 1 | akshaya_tritiya == 1 | dhanteras == 1) %>%
+  pull(date) %>%
+  as.Date()
+event <- distinct(d, date) %>%
   mutate(rel = map_int(date, function(x) {
     gap <- as.integer(x - md_dates)
     gap <- gap[abs(gap) <= 3]
@@ -71,9 +68,8 @@ d_ev <- d %>%
 ev_terms <- c("ev_m3", "ev_m2", "ev_m1", "ev_0", "ev_p1", "ev_p2", "ev_p3")
 m_ev <- fit(d_ev, "n_dom", paste(ev_terms, collapse = " + "), FE_WEEK)
 event_study <- tidy(m_ev, paste0(ev_terms, "TRUE")) %>%
-  mutate(rel = c(-3, -2, -1, 0, 1, 2, 3))
-# Net effect over the week: if registrations are only moved onto the muhurat day, the
-# coefficients across -3..+3 sum to about zero.
+  mutate(rel = -3:3, eligible = as.integer(table(factor(d_ev$rel, levels = -3:3))))
+# Sum of relative log rates. Within-week comparisons cannot identify a weekly total.
 net_week <- {
   w <- rep(1, length(ev_terms))
   nm <- paste0(ev_terms, "TRUE")
@@ -90,8 +86,8 @@ navratri <- tidy(m_p1, "navratri")
 # (a) After the CRC, when approval follows filing within a day or two.
 crc <- map_dfr(names(PRIMARY_RHS), function(h) {
   s <- PRIMARY_RHS[[h]]
-  rhs <- paste0(s$rhs, " + ", s$term, ":post_crc")
-  # P1's ROC x year effects already nest post_crc; P2/P3's ROC x week effects do too.
+  # The transition came midweek and midyear, so neither set of fixed effects absorbs it.
+  rhs <- paste0(s$rhs, " + post_crc + ", s$term, ":post_crc")
   m <- fit(d, "n_dom", rhs, s$fe)
   tidy(m, c(s$term, paste0(s$term, ":post_crcTRUE")), hypothesis = h)
 })
@@ -120,7 +116,7 @@ het <- bind_rows(
   map_dfr(names(PRIMARY_RHS), ~ fit_stacked(d_size, .x)) %>% mutate(split = "size")
 )
 
-# Difference between groups (log points) with its own SE, from the stacked models.
+# Difference between groups in log points.
 het_diff <- het %>%
   group_by(split, hypothesis) %>%
   summarise(diff = b[1] - b[2], .groups = "drop")
@@ -135,23 +131,13 @@ placebo <- map_dfr(c("n_foreign", "n_govt"), function(y) {
 })
 
 # --- 6. Robustness -------------------------------------------------------------------------
-with_md <- function(data) {
-  mutate(data, muhurat_day = pmax(gudi_padwa, akshaya_tritiya, vijayadashami, dhanteras),
-         t = as.integer(date - SAMPLE_START))
-}
 variants <- list(
-  "Saturdays included" = panel %>%
-    filter(!closed, !disrupted_week) %>%
-    with_md(),
+  "Saturdays included" = primary_sample(panel, include_saturdays = TRUE),
   "2010--2020 only" = filter(d, date >= as.Date("2010-01-01")),
-  # Every listed holiday out, worked or not; shut-downs off the list stay out too.
-  "All listed holidays excluded" = panel %>%
-    filter(weekday <= 5, !closed, !holiday_listed, !disrupted_week) %>%
-    with_md(),
-  # Single-registrar shut-downs on days no official calendar lists, treated as open.
+  "All listed holidays excluded" = filter(d, !holiday_listed),
   "Unexplained shut-downs kept" = panel %>%
-    filter(weekday <= 5, !closed | closure_type == "unexplained shut-down", !disrupted_week) %>%
-    with_md()
+    mutate(closed = closed & closure_type != "unexplained shut-down") %>%
+    primary_sample()
 )
 robust <- imap_dfr(variants, function(data, nm) {
   map_dfr(names(PRIMARY_RHS), function(h) {

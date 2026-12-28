@@ -12,7 +12,7 @@ weekly <- panel %>%
   group_by(week) %>%
   summarise(n = sum(n_dom), pitru = any(pitru_paksha == 1 & weekday <= 5), .groups = "drop")
 pp_spans <- panchang %>%
-  filter(pitru_paksha == 1, date >= SAMPLE_START, date <= SAMPLE_END) %>%
+  filter(pitru_paksha == 1, date >= OFFICIAL_CALENDAR_START, date <= SAMPLE_END) %>%
   group_by(year = year(date)) %>%
   summarise(start = min(date), end = max(date))
 
@@ -59,9 +59,9 @@ summ <- tibble(
     "Registrar-days, Mon--Fri",
     "\\quad of which closed",
     "Mean registrations per open registrar-day",
-    "Days in Pitru Paksha per year (mean)",
-    "Share of business days with auspicious tithi",
-    "Share of business days with inauspicious tithi"
+    "Days in Pitru Paksha, 2007--2019 (mean)",
+    "Share of business days with auspicious tithi (\\%)",
+    "Share of business days with inauspicious tithi (\\%)"
   ),
   Value = c(
     fmt_int(sum(panel$n_all)),
@@ -73,7 +73,7 @@ summ <- tibble(
     fmt_int(nrow(prim)),
     fmt_int(sum(prim$closed)),
     sprintf("%.1f", mean(prim$n_dom[!prim$closed])),
-    sprintf("%.1f", mean(table(year(panchang$date[panchang$pitru_paksha == 1])))),
+    sprintf("%.1f", mean(as.integer(pp_spans$end - pp_spans$start) + 1)),
     fmt_pct(mean(distinct(prim, date, tithi_ausp)$tithi_ausp), 0),
     fmt_pct(mean(distinct(prim, date, tithi_inausp)$tithi_inausp), 0)
   )
