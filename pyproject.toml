@@ -2,7 +2,7 @@
 name = "lucky-formation"
 version = "0.1.0"
 description = "Does the Hindu panchang calendar shape when Indian companies are registered?"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
     "pyswisseph>=2.10",
     "pandas>=2.2",
